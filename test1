@@ -1,20 +1,91 @@
-RE: Production Reports – Clarification on Report Generation InputsRE: Production Reports – Clarification on Report Generation Inputs 
+CASE
+    WHEN I.LS_TYPE = 9030
+    THEN I.STRING_21
+END AS BBHEXTACCTNUM,
 
+CASE
+    WHEN I.LS_TYPE = 9099 THEN
+        CASE
+            WHEN B.AGENT_CODE LIKE
+                 '%MUTUAL FUNDS - SWIFT DAILY POSITIONS%'
+            THEN I.STRING_25
 
-Hi Team,
+            WHEN B.AGENT_CODE LIKE
+                 '%MUTUAL FUNDS - HEDGE%'
+              OR B.AGENT_CODE LIKE
+                 '%MUTUAL FUNDS - MONTHLY POSITIONS%'
+            THEN I.STRING_21
+        END
+END AS FUNDEXTACCTNUM
+===============================================
 
-Could you please share the screenshots of the report generation process in the MS Access production environment?
+CTE_MASTER_POSITION_BREAK_2 AS
+(
+    SELECT
+        LOCAL_ACCOUNT_NUMBER,
+        STOCK_CODE,
 
-Specifically, I would like to understand the available report selection options (FS / NSCC / Manual Match, if applicable) and the corresponding date input screens for each option.
+        /* Ledger Position - LS_TYPE 9030 */
+        MAX(
+            CASE
+                WHEN LS_TYPE = 9030
+                THEN NULLIF(TRIM(BBHEXTACCTNUM), '')
+            END
+        ) AS LEDGER_BBH_EXTACCTNUM,
 
-It would be helpful if you could share:
-1. The initial screen showing the available report selection options.
-2. The corresponding date input screen for each report option.
-3. The date parameters/values entered for generating each report.
-4. The steps followed to generate the reports in the MS Access production environment.
-This information is required for me to perform accurate parity testing between the existing MS Access reports and the corresponding Oracle SQL implementation.
+        /* Statement Position - LS_TYPE 9099 */
+        MAX(
+            CASE
+                WHEN LS_TYPE = 9099
+                THEN NULLIF(TRIM(FUNDEXTACCTNUM), '')
+            END
+        ) AS STATEMENT_FUND_EXTACCTNUM,
 
-Having these screenshots and input details will help ensure that I am using the same selection criteria and date parameters in both environments.
+        /* Identify whether ledger exists */
+        MAX(
+            CASE
+                WHEN LS_TYPE = 9030 THEN 1
+                ELSE 0
+            END
+        ) AS HAS_LEDGER,
 
-Thanks,
-Siva
+        /* Identify whether statement exists */
+        MAX(
+            CASE
+                WHEN LS_TYPE = 9099 THEN 1
+                ELSE 0
+            END
+        ) AS HAS_STATEMENT
+
+    FROM CTE_MASTER_POSITION_BREAK
+
+    GROUP BY
+        LOCAL_ACCOUNT_NUMBER,
+        STOCK_CODE
+),
+================================
+
+CTE_MASTER_POSITION_BREAK_3 AS
+(
+    SELECT
+        LOCAL_ACCOUNT_NUMBER,
+        STOCK_CODE,
+
+        /* BBH External Account Number */
+        LEDGER_BBH_EXTACCTNUM AS BBHEXTACCTNUM,
+
+        /* Fund External Account Number */
+        CASE
+            WHEN HAS_STATEMENT = 1
+                 AND STATEMENT_FUND_EXTACCTNUM IS NOT NULL
+            THEN STATEMENT_FUND_EXTACCTNUM
+
+            WHEN HAS_LEDGER = 1
+            THEN LEDGER_BBH_EXTACCTNUM
+
+            ELSE NULL
+        END AS FUNDEXTACCTNUM
+
+    FROM CTE_MASTER_POSITION_BREAK_2
+)
+
