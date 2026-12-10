@@ -1,91 +1,208 @@
-CASE
-    WHEN I.LS_TYPE = 9030
-    THEN I.STRING_21
-END AS BBHEXTACCTNUM,
+Hi Team,
 
-CASE
-    WHEN I.LS_TYPE = 9099 THEN
-        CASE
-            WHEN B.AGENT_CODE LIKE
-                 '%MUTUAL FUNDS - SWIFT DAILY POSITIONS%'
-            THEN I.STRING_25
+We are currently working on the following requirements in the Departmental Break reports:
 
-            WHEN B.AGENT_CODE LIKE
-                 '%MUTUAL FUNDS - HEDGE%'
-              OR B.AGENT_CODE LIKE
-                 '%MUTUAL FUNDS - MONTHLY POSITIONS%'
-            THEN I.STRING_21
-        END
-END AS FUNDEXTACCTNUM
-===============================================
+BBH External Account Number
 
-CTE_MASTER_POSITION_BREAK_2 AS
-(
-    SELECT
-        LOCAL_ACCOUNT_NUMBER,
-        STOCK_CODE,
+Fund External Account Number
 
-        /* Ledger Position - LS_TYPE 9030 */
-        MAX(
-            CASE
-                WHEN LS_TYPE = 9030
-                THEN NULLIF(TRIM(BBHEXTACCTNUM), '')
-            END
-        ) AS LEDGER_BBH_EXTACCTNUM,
+BBH Amount / BBH Balance
 
-        /* Statement Position - LS_TYPE 9099 */
-        MAX(
-            CASE
-                WHEN LS_TYPE = 9099
-                THEN NULLIF(TRIM(FUNDEXTACCTNUM), '')
-            END
-        ) AS STATEMENT_FUND_EXTACCTNUM,
+Fund Amount / Fund Balance
 
-        /* Identify whether ledger exists */
-        MAX(
-            CASE
-                WHEN LS_TYPE = 9030 THEN 1
-                ELSE 0
-            END
-        ) AS HAS_LEDGER,
+The implementation logic for the above fields has been incorporated into the Departmental Break reports. However, we are currently validating the implementation against the expected business scenarios and source data.
 
-        /* Identify whether statement exists */
-        MAX(
-            CASE
-                WHEN LS_TYPE = 9099 THEN 1
-                ELSE 0
-            END
-        ) AS HAS_STATEMENT
+At this stage, we are unable to complete the validation and confirm the accuracy of the implementation due to a lack of complete and clearly defined test cases with expected results.
 
-    FROM CTE_MASTER_POSITION_BREAK
+Although the requirements have been discussed previously, the information shared so far is available across different email communications and does not provide a complete set of test scenarios with corresponding expected outputs.
 
-    GROUP BY
-        LOCAL_ACCOUNT_NUMBER,
-        STOCK_CODE
-),
-================================
+Test Data and Expected Results Required
 
-CTE_MASTER_POSITION_BREAK_3 AS
-(
-    SELECT
-        LOCAL_ACCOUNT_NUMBER,
-        STOCK_CODE,
+To proceed with the validation, we request you to provide detailed test cases covering the following scenarios.
 
-        /* BBH External Account Number */
-        LEDGER_BBH_EXTACCTNUM AS BBHEXTACCTNUM,
+1. Source TB Scenarios
 
-        /* Fund External Account Number */
-        CASE
-            WHEN HAS_STATEMENT = 1
-                 AND STATEMENT_FUND_EXTACCTNUM IS NOT NULL
-            THEN STATEMENT_FUND_EXTACCTNUM
+Please provide expected results for each of the following source TB types:
 
-            WHEN HAS_LEDGER = 1
-            THEN LEDGER_BBH_EXTACCTNUM
+Monthly
 
-            ELSE NULL
-        END AS FUNDEXTACCTNUM
+Catch
 
-    FROM CTE_MASTER_POSITION_BREAK_2
-)
+Daily
+
+2. Ledger and Statement Scenarios
+
+For each source TB type, please provide test cases covering the following combinations:
+
+With Ledger and With Statement
+
+With Ledger and Without Statement
+
+Without Ledger and With Statement
+
+Without Ledger and Without Statement
+
+3. Expected Output Details
+
+For each test case, please provide the following details:
+
+Report name (for example, RNG report, SEIM R&A report, etc.).
+
+Source TB type (Monthly / Catch / Daily).
+
+BBH Number / BBH ID.
+
+ICM details, wherever applicable.
+
+Corresponding Item ID.
+
+Expected BBH External Account Number.
+
+Expected Fund External Account Number.
+
+Expected BBH Amount / BBH Balance.
+
+Expected Fund Amount / Fund Balance.
+
+Corresponding TLM source details, including the relevant fields and values used to derive the expected output.
+
+Where applicable, please also provide the corresponding Ledger Position and Statement/Transaction records so that we can trace the source values and validate the report output.
+
+Why We Need These Details
+
+We can retrieve the available values directly from the TLM database. However, without the corresponding expected results and confirmation of the applicable business scenarios, we cannot confidently determine whether the retrieved values are the correct ones for each report and source TB combination.
+
+The detailed test cases will help us:
+
+Identify the correct source tables and columns for each field.
+
+Validate the BBH and Fund External Account Number mapping.
+
+Verify the BBH and Fund Amount calculations.
+
+Cross-check the results against the expected TLM/QC/Production data.
+
+Identify and correct any discrepancies in the implementation.
+
+Current Development Status and Next Steps
+
+At present, the implementation and validation of these four fields are in progress in the Departmental Break reports.
+
+Once we receive the detailed test cases and expected results, we can complete the validation, address any discrepancies, and confirm the accuracy of the implementation.
+
+The same business logic is applicable to the Escalation Hedge and Non-Hedge reports as well. Therefore, once the implementation is fully validated in the Departmental Break reports, we will incorporate the same validated logic into the Escalation Hedge and Non-Hedge reports.
+
+Kindly provide the complete test data and expected results for the above scenarios, including the corresponding BBH Numbers, Item IDs, source TB details, and Ledger/Statement records.
+
+This will enable us to complete the validation and proceed with the remaining implementation without any ambiguity.
+
+Thanks & Regards,
+Shiva
+===========================================================
+
+Hi Team,
+
+We have implemented the requested changes and addressed the reported defects in the Escalation Hedge and Non-Hedge reports. Please find below the implementation details and current status for each item.
+
+1. Parent Break Date and Statement Date – New CR
+
+As per the new requirement, we have updated the date-pulling logic in both Hedge and Non-Hedge escalation reports.
+
+PARENTBREAKDATE: We are now retrieving the latest statement date from the Ledger Position (Parent/Master Position Break) records.
+
+STATEMENTDATE: We are now retrieving the latest statement date from the corresponding transaction (Child) records being reported.
+
+Previously, the implementation followed the existing MS Access logic, as per the provided Excel specification. Accordingly, the Hedge report was displaying the frequency instead of the date, while the Non-Hedge report was displaying the same value for both date columns.
+
+As per the revised CR, we have updated the logic, and both columns are now displaying the expected dates.
+
+2. TA Name – Hedge and Non-Hedge Reports
+
+We investigated the TA Name discrepancies reported in the escalation reports.
+
+Currently, the TA Name is retrieved from the STRING_5 column in the Item table. The records are grouped using STRING_27 (Security ID), and the available non-empty TA Name value within each Security ID group is populated in the report. This logic is consistent with the existing implementation approach.
+
+During our investigation, we identified that certain Security IDs do not have any value populated in STRING_5 in the source database. Consequently, the TA Name cannot be populated for those records using the existing logic.
+
+In some other cases, the TA Name is populated in our BIRT report even though it is not displayed in the corresponding MS Access output. This is because the value is available in the database and is retrieved through the grouping logic described above.
+
+If the expectation is to populate TA Names for the remaining records where STRING_5 is empty, please provide the following details:
+
+Specific Security ID and corresponding Item ID.
+
+Report name and relevant BBH ID/BBH Number/ICM details.
+
+The expected TA Name value.
+
+The source table and column from which the TA Name should be retrieved, if it is different from STRING_5.
+
+With these details and corresponding test data, we can investigate the alternative source fields and implement the required business logic accordingly.
+
+3. Department and Frequency Columns – Non-Hedge Report (New CR)
+
+As requested, we have added the following columns to the Non-Hedge escalation report:
+
+DEPT – Column A
+
+FREQ – Column T
+
+Both columns are now included in the Non-Hedge report, and we have verified that they are displaying correctly.
+
+4. BBH Account Name – Hedge Report
+
+We investigated the issue concerning the BBH Account Name column displaying the entire registration address instead of the account name.
+
+The existing logic retrieves the available BBH Account Name by grouping records based on the BBH Account Number and picking the available non-empty value from the corresponding records.
+
+During our investigation, we identified that the source database itself contains the entire registration address in the corresponding source field for the affected record. Since the report retrieves the value available in the source field, the entire address is being displayed.
+
+For the other records, the account name is being populated correctly. Therefore, this appears to be a source data issue rather than a report-level logic issue.
+
+If there is a separate source field that should be referenced for the account name in these specific cases, please share the corresponding Item ID and expected value so that we can review and make the necessary changes.
+
+5. Multiple Blank Fields – Hedge Report
+
+We have addressed the reported blank fields in the Hedge escalation report.
+
+The following columns are now populated correctly:
+
+Statement Date
+
+Parent Break Date
+
+BBH Number
+
+Asset Description
+
+The date-related fields have been updated as part of the new CR implementation, and the remaining fields are also displaying the expected values.
+
+6. Asset Description and BBH ID – Non-Hedge Report
+
+The reported issue where Asset Description and BBH ID were appearing blank despite being populated in TLM has been addressed.
+
+We have incorporated the required changes, following the same approach implemented for the corresponding departmental break reports.
+
+Both fields are now populating correctly in the Non-Hedge escalation report.
+
+7. Aging Tab – Duplicate Recent Type Issue
+
+The duplicate Recent Type issue reported in the Aging tab has also been resolved.
+
+We have implemented the necessary correction and verified that the duplicate records are no longer appearing. The output is now working as expected.
+
+Report Availability and Validation
+
+The updated Hedge and Non-Hedge escalation reports, incorporating the above changes, have been placed in the shared folder for your review and QC validation.
+
+We are also preparing screenshots for each reported defect, showing the corresponding output after the implementation. Once completed, we will place the screenshots in the same shared folder for your reference.
+
+Pending Clarifications
+
+The TA Name and BBH Account Name scenarios discussed in Items 2 and 4 may require further clarification for specific records where the source data is missing or contains unexpected values. Please share the corresponding Item IDs, BBH details, and expected output wherever an alternative source field or business rule is required.
+
+Kindly review the updated reports and validate the implemented changes. Please let us know if you identify any further discrepancies.
+
+Thanks & Regards,
+Shiva
+
 
