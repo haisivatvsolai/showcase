@@ -1,42 +1,18 @@
-Hi Mark,
+Hi Ashit,
 
-Regarding the TA Name issue reported by the testing team in the Escalation Non-Hedge report, we have completed a detailed investigation and identified the root cause.
+The current MS Access implementation retrieves the TA Name from the Position records filtered for Ledger 9030. It groups these records by Security ID (STRING_27) and retrieves the available non-NULL TA Name from STRING_5 within each group.
 
-Root Cause Analysis:
+If no non-NULL TA Name is available within the respective Security ID group, the TA Name remains NULL in the MS Access output. The existing MS Access logic does not have an additional fallback to retrieve the TA Name from the Transaction records.
 
-As part of our investigation, we reviewed the specific records reported by the testing team using the corresponding BBH ID, Local Account Number, and Stock Code to identify the affected records.
+However, the underlying TLM implementation appears to have an additional fallback mechanism. It first retrieves the TA Name from the Position records and, if the value is NULL, retrieves it from the corresponding Transaction records.
 
-We found that the existing MS Access production script retrieves the TA Name from the STRING_5 column, grouped by Security ID (STRING_27), and picks the available non-null TA Name value within each Security ID group.
+This explains the difference we are observing between the MS Access output and the underlying TLM implementation for the reported records.
 
-However, for the specific record reported by the testing team, there is no TA Name available in STRING_5 within the corresponding Security ID group. Therefore, the existing implementation does not populate the TA Name in the BIRT report.
+As part of the proposed CR, I have implemented the same fallback approach using COALESCE, retaining the existing Position-based logic as the primary source and retrieving the TA Name from the Transaction records only when it is unavailable from the Position records.
 
-On further investigation, we identified that TLM is retrieving the TA Name from the Parent/Master Position views. We verified that the correct TA Name is available in the corresponding Parent/Master Position records.
+I have verified this against the reported records in my local environment, and the TA Name is now populating as expected.
 
-Proposed Solution – Additional CR:
+Please let me know if this clarifies the existing implementation and the proposed enhancement.
 
-To address this scenario, we have implemented an additional fallback logic using COALESCE in the query.
-
-The proposed logic is:
-
-First, retrieve the TA Name using the existing MS Access implementation from STRING_5, grouped by Security ID (STRING_27).
-
-If the TA Name is NULL from the existing logic, retrieve the TA Name from the corresponding Parent/Master Position records.
-
-This approach retains the existing MS Access implementation while introducing an additional fallback source to populate the TA Name wherever it is unavailable in the existing source.
-
-Implementation and Verification Status:
-
-We have implemented this additional logic in our local environment and verified it against the specific record reported by the testing team in the Broad environment. The TA Name is now populating correctly for the reported record.
-
-Although the testing team reported this issue only in the Escalation Non-Hedge report, we have also applied the same approach to the Escalation Hedge report in our local environment to maintain consistent logic across both reports. The implementation is working as expected in both reports.
-
-Confirmation Required:
-
-Please confirm whether you are comfortable with this additional fallback logic, which retrieves the TA Name from the Parent/Master Position views whenever it is unavailable through the existing MS Access-based implementation.
-
-Since this introduces an additional source for retrieving the TA Name beyond the existing production MS Access logic, we would like to obtain your confirmation before proceeding with the final delivery.
-
-Once confirmed, we will place the updated Escalation Hedge and Non-Hedge reports in the shared folder for further QC validation.
-
-Thanks & Regards,
-Shiva
+Thanks,
+Sivakumar
