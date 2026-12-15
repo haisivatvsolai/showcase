@@ -1,82 +1,44 @@
 Hi Asit,
 
-Regarding your clarification that the existing MS Access implementation retrieves the TA Name from the Position records, and if it is missing, from the Transaction records, we have investigated the existing SQL logic in detail.
+Regarding the TA Name issue reported in the Escalation Non-Hedge report, we have completed a detailed investigation and identified the root cause.
 
-We would like to clarify the difference between the existing MS Access implementation and the Parent/Master Position View logic identified during our investigation.
+**Existing MS Access Logic:**
 
-1. Existing TA Name Logic in MS Access
+As per the existing MS Access script, the TA Name is retrieved from `ITEM.STRING_5`, grouped by `ITEM.STRING_27` (Security ID), with the following conditions:
 
-As per our analysis of the existing MS Access production script, the TA Name is retrieved using the following logic:
+```sql
+AGENT_CODE LIKE 'MUTUAL FUNDS%'
+AND LS_TYPE = 9030
+AND FLAG_2 = 0
 
-BANK is joined with ITEM using CORR_ACC_NO.
+GROUP BY I.STRING_27
+MIN(I.STRING_5) AS "TA NAME"
+```
 
-The records are filtered using AGENT_CODE LIKE 'MUTUAL FUNDS%'.
+For the specific BBH ID reported by the testing team, this logic returns an empty TA Name.
 
-LS_TYPE = 9030 and FLAG_2 = 0 conditions are applied.
+**Investigation and Proposed Solution:**
 
-Records are grouped by STRING_27 (Security ID).
+On further investigation, we found that the correct TA Name is available in the Parent/Master Position View for the same record. However, this view uses additional joins with STOCK and MESSAGE_FEED, along with different filtering conditions (`LS_TYPE IN (9030, 9099)`).
 
-MIN(STRING_5) is used to retrieve the TA Name within each Security ID group.
+Therefore, although the TA Name is unavailable through the existing MS Access logic, it is available in the Parent/Master Position View.
 
-Therefore, the existing implementation retrieves the TA Name from the available ITEM records based on the above grouping and filtering conditions. It does not directly reference the separate Parent/Master Position View logic identified during our investigation.
+To address this, we have implemented an additional fallback using `COALESCE`:
 
-For the specific BBH ID reported by the testing team, the above existing logic returns a NULL/empty TA Name because no corresponding non-empty STRING_5 value is available within the applicable Security ID group.
+```sql
+COALESCE(
+    TRIM(ta."TA Name"),
+    TRIM(Q.FIRST_NON_NULL_TA_NAME)
+) AS "TA Name"
+```
 
-2. Parent/Master Position View Logic
+This retains the existing MS Access logic as the primary source and retrieves the TA Name from the Parent/Master Position View only when the existing logic returns NULL.
 
-During our further investigation, we identified that the correct TA Name is available in the Parent/Master Position View for the same reported record.
+We have tested this implementation against the specific record reported by the testing team, and the TA Name is now populating correctly. We have also incorporated the same logic into both Escalation Hedge and Non-Hedge reports for consistency. Local validation is successful.
 
-The Parent/Master Position View uses a different set of joins and filtering conditions:
+**Confirmation Required:**
 
-BANK is joined with ITEM using CORR_ACC_NO.
-
-ITEM is additionally joined with STOCK using STOCK_ID.
-
-ITEM is joined with MESSAGE_FEED using CORR_ACC_NO and SHORT_CODE.
-
-The statement date is matched with LATEST_STMT_DATE.
-
-AGENT_CODE LIKE '%MUTUAL FUNDS -%' condition is applied.
-
-LS_TYPE IN (9030, 9099) is considered.
-
-When we executed this Parent/Master Position View query for the specific BBH ID and corresponding Local Account Number and Stock Code reported by the testing team, we were able to retrieve the correct TA Name.
-
-This confirms that the TA Name is available in the Parent/Master Position View, even though the existing MS Access TA Name logic does not retrieve it for that particular Security ID group.
-
-3. Proposed Solution – Additional Fallback Logic
-
-To address this discrepancy, we have implemented an additional fallback mechanism using COALESCE in the final query.
-
-The logic is as follows:
-
-First, retrieve the TA Name using the existing MS Access implementation (grouping by STRING_27 and retrieving the available value from STRING_5).
-
-If the TA Name is NULL or empty from the existing logic, retrieve the first available non-null TA Name from the Parent/Master Position View.
-
-The final implementation is:
-
-COALESCE(TRIM(ta."TA Name"), TRIM(Q.FIRST_NON_NULL_TA_NAME)) AS "TA Name"
-
-This ensures that the existing MS Access logic retains priority, and the Parent/Master Position View is used only as a fallback when the existing logic does not return a TA Name.
-
-4. Implementation and Verification
-
-We have implemented this additional fallback logic in our local environment and tested it against the specific BBH ID reported by the testing team in the Broad environment.
-
-The TA Name is now populating correctly for the reported record.
-
-Although the issue was reported only for the Escalation Non-Hedge report, we have also implemented the same logic in the Escalation Hedge report to maintain consistency across both reports. The results are working as expected in our local validation.
-
-5. Confirmation Required
-
-Based on the above findings, we would like to confirm whether the proposed approach is acceptable.
-
-Our understanding is that the existing MS Access TA Name logic should remain unchanged, with the Parent/Master Position View serving as an additional fallback source whenever the existing logic does not return a TA Name.
-
-Please review the above implementation approach and confirm whether we can proceed with this logic in both the Escalation Hedge and Non-Hedge reports.
-
-Once we receive your confirmation, we will place the updated reports in the shared folder for further QC validation.
+Please review and confirm whether this additional fallback approach is acceptable so that we can proceed with delivering the updated reports in the shared folder for QC validation.
 
 Thanks & Regards,
 Shiva
