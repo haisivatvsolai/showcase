@@ -1,10 +1,6 @@
 Hi Asit,
 
-Regarding the TA Name issue reported in the Escalation Non-Hedge report, we have completed a detailed investigation and identified the root cause.
-
-**Existing MS Access Logic:**
-
-As per the existing MS Access script, the TA Name is retrieved from `ITEM.STRING_5`, grouped by `ITEM.STRING_27` (Security ID), with the following conditions:
+To clarify, the existing MS Access script does not retrieve the TA Name directly from the Parent/Master Position records or use Transaction records as a fallback. It uses a separate logic to retrieve the TA Name from `ITEM.STRING_5`, grouped by `ITEM.STRING_27` (Security ID), as shown below.
 
 ```sql
 AGENT_CODE LIKE 'MUTUAL FUNDS%'
@@ -15,15 +11,13 @@ GROUP BY I.STRING_27
 MIN(I.STRING_5) AS "TA NAME"
 ```
 
-For the specific BBH ID reported by the testing team, this logic returns an empty TA Name.
+For the specific BBH ID reported by the testing team, this logic returns NULL/empty TA Name.
 
-**Investigation and Proposed Solution:**
+**Further Investigation and Proposed Solution:**
 
-On further investigation, we found that the correct TA Name is available in the Parent/Master Position View for the same record. However, this view uses additional joins with STOCK and MESSAGE_FEED, along with different filtering conditions (`LS_TYPE IN (9030, 9099)`).
+On further investigation, we found that the correct TA Name is available in the Parent/Master Position View for the same record. However, this view uses additional joins with STOCK and MESSAGE_FEED and different filtering conditions (`LS_TYPE IN (9030, 9099)`).
 
-Therefore, although the TA Name is unavailable through the existing MS Access logic, it is available in the Parent/Master Position View.
-
-To address this, we have implemented an additional fallback using `COALESCE`:
+To address this discrepancy, we have implemented an additional fallback using `COALESCE`:
 
 ```sql
 COALESCE(
@@ -34,7 +28,7 @@ COALESCE(
 
 This retains the existing MS Access logic as the primary source and retrieves the TA Name from the Parent/Master Position View only when the existing logic returns NULL.
 
-We have tested this implementation against the specific record reported by the testing team, and the TA Name is now populating correctly. We have also incorporated the same logic into both Escalation Hedge and Non-Hedge reports for consistency. Local validation is successful.
+We have tested this against the specific record reported by the testing team, and the TA Name is now populating correctly. We have also incorporated the same logic into both Escalation Hedge and Non-Hedge reports. Local validation is successful.
 
 **Confirmation Required:**
 
