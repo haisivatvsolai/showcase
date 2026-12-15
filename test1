@@ -1,18 +1,82 @@
-Hi Ashit,
+Hi Asit,
 
-The current MS Access implementation retrieves the TA Name from the Position records filtered for Ledger 9030. It groups these records by Security ID (STRING_27) and retrieves the available non-NULL TA Name from STRING_5 within each group.
+Regarding your clarification that the existing MS Access implementation retrieves the TA Name from the Position records, and if it is missing, from the Transaction records, we have investigated the existing SQL logic in detail.
 
-If no non-NULL TA Name is available within the respective Security ID group, the TA Name remains NULL in the MS Access output. The existing MS Access logic does not have an additional fallback to retrieve the TA Name from the Transaction records.
+We would like to clarify the difference between the existing MS Access implementation and the Parent/Master Position View logic identified during our investigation.
 
-However, the underlying TLM implementation appears to have an additional fallback mechanism. It first retrieves the TA Name from the Position records and, if the value is NULL, retrieves it from the corresponding Transaction records.
+1. Existing TA Name Logic in MS Access
 
-This explains the difference we are observing between the MS Access output and the underlying TLM implementation for the reported records.
+As per our analysis of the existing MS Access production script, the TA Name is retrieved using the following logic:
 
-As part of the proposed CR, I have implemented the same fallback approach using COALESCE, retaining the existing Position-based logic as the primary source and retrieving the TA Name from the Transaction records only when it is unavailable from the Position records.
+BANK is joined with ITEM using CORR_ACC_NO.
 
-I have verified this against the reported records in my local environment, and the TA Name is now populating as expected.
+The records are filtered using AGENT_CODE LIKE 'MUTUAL FUNDS%'.
 
-Please let me know if this clarifies the existing implementation and the proposed enhancement.
+LS_TYPE = 9030 and FLAG_2 = 0 conditions are applied.
 
-Thanks,
-Sivakumar
+Records are grouped by STRING_27 (Security ID).
+
+MIN(STRING_5) is used to retrieve the TA Name within each Security ID group.
+
+Therefore, the existing implementation retrieves the TA Name from the available ITEM records based on the above grouping and filtering conditions. It does not directly reference the separate Parent/Master Position View logic identified during our investigation.
+
+For the specific BBH ID reported by the testing team, the above existing logic returns a NULL/empty TA Name because no corresponding non-empty STRING_5 value is available within the applicable Security ID group.
+
+2. Parent/Master Position View Logic
+
+During our further investigation, we identified that the correct TA Name is available in the Parent/Master Position View for the same reported record.
+
+The Parent/Master Position View uses a different set of joins and filtering conditions:
+
+BANK is joined with ITEM using CORR_ACC_NO.
+
+ITEM is additionally joined with STOCK using STOCK_ID.
+
+ITEM is joined with MESSAGE_FEED using CORR_ACC_NO and SHORT_CODE.
+
+The statement date is matched with LATEST_STMT_DATE.
+
+AGENT_CODE LIKE '%MUTUAL FUNDS -%' condition is applied.
+
+LS_TYPE IN (9030, 9099) is considered.
+
+When we executed this Parent/Master Position View query for the specific BBH ID and corresponding Local Account Number and Stock Code reported by the testing team, we were able to retrieve the correct TA Name.
+
+This confirms that the TA Name is available in the Parent/Master Position View, even though the existing MS Access TA Name logic does not retrieve it for that particular Security ID group.
+
+3. Proposed Solution – Additional Fallback Logic
+
+To address this discrepancy, we have implemented an additional fallback mechanism using COALESCE in the final query.
+
+The logic is as follows:
+
+First, retrieve the TA Name using the existing MS Access implementation (grouping by STRING_27 and retrieving the available value from STRING_5).
+
+If the TA Name is NULL or empty from the existing logic, retrieve the first available non-null TA Name from the Parent/Master Position View.
+
+The final implementation is:
+
+COALESCE(TRIM(ta."TA Name"), TRIM(Q.FIRST_NON_NULL_TA_NAME)) AS "TA Name"
+
+This ensures that the existing MS Access logic retains priority, and the Parent/Master Position View is used only as a fallback when the existing logic does not return a TA Name.
+
+4. Implementation and Verification
+
+We have implemented this additional fallback logic in our local environment and tested it against the specific BBH ID reported by the testing team in the Broad environment.
+
+The TA Name is now populating correctly for the reported record.
+
+Although the issue was reported only for the Escalation Non-Hedge report, we have also implemented the same logic in the Escalation Hedge report to maintain consistency across both reports. The results are working as expected in our local validation.
+
+5. Confirmation Required
+
+Based on the above findings, we would like to confirm whether the proposed approach is acceptable.
+
+Our understanding is that the existing MS Access TA Name logic should remain unchanged, with the Parent/Master Position View serving as an additional fallback source whenever the existing logic does not return a TA Name.
+
+Please review the above implementation approach and confirm whether we can proceed with this logic in both the Escalation Hedge and Non-Hedge reports.
+
+Once we receive your confirmation, we will place the updated reports in the shared folder for further QC validation.
+
+Thanks & Regards,
+Shiva
